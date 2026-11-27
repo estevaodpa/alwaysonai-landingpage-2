@@ -8,15 +8,18 @@ import {
   useState,
 } from "react";
 import { DiagnosticModal } from "./DiagnosticModal";
+import { captureAttribution } from "../lib/attribution";
 
 type DiagnosticContextValue = {
   open: () => void;
   close: () => void;
+  isOpen: boolean;
 };
 
 const DiagnosticContext = createContext<DiagnosticContextValue>({
   open: () => {},
   close: () => {},
+  isOpen: false,
 });
 
 export function useDiagnostic(): DiagnosticContextValue {
@@ -35,6 +38,10 @@ export function DiagnosticProvider({ children }: { children: React.ReactNode }) 
   const close = useCallback(() => setIsOpen(false), []);
 
   useEffect(() => {
+    captureAttribution();
+  }, []);
+
+  useEffect(() => {
     document.body.style.overflow = isOpen ? "hidden" : "";
     return () => {
       document.body.style.overflow = "";
@@ -42,7 +49,7 @@ export function DiagnosticProvider({ children }: { children: React.ReactNode }) 
   }, [isOpen]);
 
   return (
-    <DiagnosticContext.Provider value={{ open, close }}>
+    <DiagnosticContext.Provider value={{ open, close, isOpen }}>
       {children}
       <DiagnosticModal key={session} isOpen={isOpen} onClose={close} />
     </DiagnosticContext.Provider>

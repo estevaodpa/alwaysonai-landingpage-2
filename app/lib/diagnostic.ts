@@ -1,3 +1,5 @@
+import { getStoredUtmParams } from "./attribution";
+
 // Etapa 8 — "Diagnóstico da sua clínica".
 //
 // Experiência guiada de qualificação, aberta pelos CTAs da landing.
@@ -169,30 +171,16 @@ export const diagnosticConfig = {
 // ── Origem / UTMs ────────────────────────────────────────────────────────────
 // Lê os parâmetros de UTM da URL atual. Retorna sempre os 5 campos, vazios
 // quando não presentes, para o payload ter estrutura estável no n8n.
-export function getUtmParams(): {
-  utm_source: string;
-  utm_medium: string;
-  utm_campaign: string;
-  utm_content: string;
-  utm_term: string;
-} {
-  const params = new URLSearchParams(
-    typeof window !== "undefined" ? window.location.search : "",
-  );
-  return {
-    utm_source: params.get("utm_source") ?? "",
-    utm_medium: params.get("utm_medium") ?? "",
-    utm_campaign: params.get("utm_campaign") ?? "",
-    utm_content: params.get("utm_content") ?? "",
-    utm_term: params.get("utm_term") ?? "",
-  };
+export function getUtmParams() {
+  // UTMs capturadas na entrada, não na URL atual — não se perdem com navegação.
+  return getStoredUtmParams();
 }
 
 // Progresso de uma sessão de diagnóstico. O `save_seq` é um contador
 // monotônico da sessão e, junto do encadeamento de envios no cliente,
 // garante que o n8n receba as atualizações em ordem.
 export type DiagnosticProgress = {
-  status: "em_andamento" | "concluido";
+  status: "em_andamento" | "concluido" | "clique_whatsapp";
   etapa: string;
   save_seq: number;
   criado_em: string;
@@ -209,20 +197,26 @@ export function buildDiagnosticPayload(
   contact: { name: string; clinic: string; whatsapp: string },
   leadId: string,
   progress?: DiagnosticProgress,
+  type: "diagnostico" | "whatsapp_direto" = "diagnostico",
 ) {
+  const direto = type === "whatsapp_direto";
   return {
     source: "landing-alwayson",
-    type: "diagnostico",
+    type,
     lead_id: leadId,
     origem: getUtmParams(),
-    respostas: {
-      ...answers,
-    },
-    contato: {
-      nome: contact.name,
-      clinica: contact.clinic,
-      whatsapp: contact.whatsapp,
-    },
+    // O clique direto NÃO leva respostas/contato — evita apagar o diagnóstico
+    // no upsert quando o mesmo visitante usa os dois caminhos.
+    ...(direto
+      ? {}
+      : {
+          respostas: { ...answers },
+          contato: {
+            nome: contact.name,
+            clinica: contact.clinic,
+            whatsapp: contact.whatsapp,
+          },
+        }),
     score: null,
     enviado_em: new Date().toISOString(),
     ...(progress
@@ -252,10 +246,11 @@ export async function sendDiagnosticToN8n(
   leadId: string,
   progress?: DiagnosticProgress,
   timeoutMs = 10000,
+  type: "diagnostico" | "whatsapp_direto" = "diagnostico",
 ): Promise<{ ok: boolean }> {
   const webhookUrl = resolveWebhookUrl();
   if (!webhookUrl) return { ok: false };
-  const payload = buildDiagnosticPayload(answers, contact, leadId, progress);
+  const payload = buildDiagnosticPayload(answers, contact, leadId, progress, type);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

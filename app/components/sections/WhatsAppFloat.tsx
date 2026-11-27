@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { trackCtaClick } from "../../lib/analytics";
+import { useDiagnostic } from "../DiagnosticProvider";
+import { getVisitorId } from "../../lib/attribution";
+import { sendDiagnosticToN8n } from "../../lib/diagnostic";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -11,7 +14,7 @@ const WHATSAPP_URL =
 
 export function WhatsAppFloat() {
   const [visible, setVisible] = useState(false);
-  const [diagnosticInView, setDiagnosticInView] = useState(false);
+  const { isOpen } = useDiagnostic();
 
   useEffect(() => {
     const onScroll = () => setVisible(window.scrollY > 700);
@@ -20,18 +23,28 @@ export function WhatsAppFloat() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => {
-    const el = document.querySelector("#diagnostico");
-    if (!el) return;
-    const io = new IntersectionObserver(
-      ([entry]) => setDiagnosticInView(entry.isIntersecting),
-      { rootMargin: "-20% 0px -20% 0px" },
+  // Registra o clique no n8n SEM bloquear a abertura do WhatsApp.
+  // Se falhar, o visitante segue para o WhatsApp normalmente.
+  const registerDirectClick = () => {
+    const now = new Date().toISOString();
+    void sendDiagnosticToN8n(
+      {},
+      { name: "", clinic: "", whatsapp: "" },
+      getVisitorId(),
+      {
+        status: "clique_whatsapp",
+        etapa: "wa_float",
+        save_seq: 1,
+        criado_em: now,
+        atualizado_em: now,
+      },
+      3000,
+      "whatsapp_direto",
     );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+  };
 
-  const show = visible && !diagnosticInView;
+  // Some enquanto o modal do diagnóstico está aberto.
+  const show = visible && !isOpen;
 
   return (
     <AnimatePresence>
@@ -40,7 +53,10 @@ export function WhatsAppFloat() {
           href={WHATSAPP_URL}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => trackCtaClick("float_whatsapp")}
+          onClick={() => {
+            trackCtaClick("float_whatsapp");
+            registerDirectClick();
+          }}
           initial={{ opacity: 0, scale: 0.7, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.7, y: 20 }}

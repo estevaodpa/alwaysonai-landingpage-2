@@ -12,6 +12,7 @@ import {
   type Option,
 } from "../lib/diagnostic";
 import { diagnosticUi } from "../lib/copy";
+import { getVisitorId } from "../lib/attribution";
 import {
   trackDiagnosticComplete,
   trackDiagnosticStart,
@@ -35,13 +36,6 @@ function maskPhone(value: string): string {
 
 function phoneValid(value: string): boolean {
   return value.replace(/\D/g, "").length >= 10;
-}
-
-function createLeadId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `lead-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 const LOG_LABELS: Record<string, string> = {
@@ -109,7 +103,7 @@ export function DiagnosticModal({
   const primaryTotal = diagnosticQuestions.length;
 
   useEffect(() => {
-    leadRef.current = { id: createLeadId(), createdAt: new Date().toISOString() };
+    leadRef.current = { id: getVisitorId(), createdAt: new Date().toISOString() };
   }, []);
 
   const queueProgressSave = (
