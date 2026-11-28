@@ -4,17 +4,12 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { trackCtaClick } from "../../lib/analytics";
 import { useDiagnostic } from "../DiagnosticProvider";
-import { getVisitorId } from "../../lib/attribution";
-import { sendDiagnosticToN8n } from "../../lib/diagnostic";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
-const WHATSAPP_URL =
-  "https://wa.me/5564999877992?text=Oi!%20Vim%20pelo%20site%20da%20alwayson.ai%20e%20quero%20falar%20sobre%20a%20minha%20cl%C3%ADnica.";
-
 export function WhatsAppFloat() {
   const [visible, setVisible] = useState(false);
-  const { isOpen } = useDiagnostic();
+  const { isOpen, open } = useDiagnostic();
 
   useEffect(() => {
     const onScroll = () => setVisible(window.scrollY > 700);
@@ -23,39 +18,17 @@ export function WhatsAppFloat() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Registra o clique no n8n SEM bloquear a abertura do WhatsApp.
-  // Se falhar, o visitante segue para o WhatsApp normalmente.
-  const registerDirectClick = () => {
-    const now = new Date().toISOString();
-    void sendDiagnosticToN8n(
-      {},
-      { name: "", clinic: "", whatsapp: "" },
-      getVisitorId(),
-      {
-        status: "clique_whatsapp",
-        etapa: "wa_float",
-        save_seq: 1,
-        criado_em: now,
-        atualizado_em: now,
-      },
-      3000,
-      "whatsapp_direto",
-    );
-  };
-
   // Some enquanto o modal do diagnóstico está aberto.
   const show = visible && !isOpen;
 
   return (
     <AnimatePresence>
       {show && (
-        <motion.a
-          href={WHATSAPP_URL}
-          target="_blank"
-          rel="noopener noreferrer"
+        <motion.button
+          type="button"
           onClick={() => {
             trackCtaClick("float_whatsapp");
-            registerDirectClick();
+            open();
           }}
           initial={{ opacity: 0, scale: 0.7, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -74,7 +47,7 @@ export function WhatsAppFloat() {
               fill="#fff"
             />
           </svg>
-        </motion.a>
+        </motion.button>
       )}
     </AnimatePresence>
   );

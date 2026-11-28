@@ -3,8 +3,8 @@ import { getStoredUtmParams } from "./attribution";
 // Etapa 8 — "Diagnóstico da sua clínica".
 //
 // Experiência guiada de qualificação, aberta pelos CTAs da landing.
-// Ainda NÃO conecta com n8n, Google Sheets, e-mail ou API de WhatsApp.
-// Os dados ficam em estado local para demonstração.
+// Envia o progresso ao webhook do n8n a cada resposta e o payload final
+// após o contato, com UTMs capturadas na entrada do visitante.
 //
 // Estrutura: perguntas (com lógica condicional) → contato → tela final.
 // O "Pergunta X de 7" mapeia as 7 perguntas principais. A pergunta condicional
@@ -180,7 +180,7 @@ export function getUtmParams() {
 // monotônico da sessão e, junto do encadeamento de envios no cliente,
 // garante que o n8n receba as atualizações em ordem.
 export type DiagnosticProgress = {
-  status: "em_andamento" | "concluido" | "clique_whatsapp";
+  status: "em_andamento" | "concluido";
   etapa: string;
   save_seq: number;
   criado_em: string;
@@ -197,26 +197,20 @@ export function buildDiagnosticPayload(
   contact: { name: string; clinic: string; whatsapp: string },
   leadId: string,
   progress?: DiagnosticProgress,
-  type: "diagnostico" | "whatsapp_direto" = "diagnostico",
 ) {
-  const direto = type === "whatsapp_direto";
   return {
     source: "landing-alwayson",
-    type,
+    type: "diagnostico",
     lead_id: leadId,
     origem: getUtmParams(),
-    // O clique direto NÃO leva respostas/contato — evita apagar o diagnóstico
-    // no upsert quando o mesmo visitante usa os dois caminhos.
-    ...(direto
-      ? {}
-      : {
-          respostas: { ...answers },
-          contato: {
-            nome: contact.name,
-            clinica: contact.clinic,
-            whatsapp: contact.whatsapp,
-          },
-        }),
+    respostas: {
+      ...answers,
+    },
+    contato: {
+      nome: contact.name,
+      clinica: contact.clinic,
+      whatsapp: contact.whatsapp,
+    },
     score: null,
     enviado_em: new Date().toISOString(),
     ...(progress
@@ -246,11 +240,10 @@ export async function sendDiagnosticToN8n(
   leadId: string,
   progress?: DiagnosticProgress,
   timeoutMs = 10000,
-  type: "diagnostico" | "whatsapp_direto" = "diagnostico",
 ): Promise<{ ok: boolean }> {
   const webhookUrl = resolveWebhookUrl();
   if (!webhookUrl) return { ok: false };
-  const payload = buildDiagnosticPayload(answers, contact, leadId, progress, type);
+  const payload = buildDiagnosticPayload(answers, contact, leadId, progress);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
